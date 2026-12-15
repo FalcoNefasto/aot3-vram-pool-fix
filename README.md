@@ -1,4 +1,8 @@
+![AOT3 VRAM Pool Fix](assets/cover.png)
+
 # AOT3 VRAM Pool Fix
+
+**Nexus Mods page:** https://www.nexusmods.com/attackontitan3/mods/84
 
 Reversible, DLL-based VRAM fix for **Attack on Titan 3 (A.O.T. 3)** on Windows x64.
 No game executable is modified: everything is done at runtime by a proxy XInput DLL

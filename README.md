@@ -1,0 +1,152 @@
+# AOT3 VRAM Pool Fix
+
+Reversible, DLL-based VRAM fix for **Attack on Titan 3 (A.O.T. 3)** on Windows x64.
+No game executable is modified: everything is done at runtime by a proxy XInput DLL
+and can be removed by deleting two files. Primarily tested on 8 GB GPUs; the pool
+size is configurable and can be used on cards with more VRAM as well.
+
+## What it does
+
+1. **Streaming pool limit override**
+
+   The game pre-allocates a D3D12 streaming pool sized from available VRAM.
+   On 8 GB cards it creates a 753 MiB initial heap plus 8 expansion heaps of
+   251 MiB each: 2,761 MiB total.
+
+   The plugin hooks the engine function that builds the streaming allocator
+   configuration (call site `0x140b6b7e2` -> `0x140b595c0` in the tested build)
+   and lowers the pool limit from 176 units (`48 + 8 * 16`) to 96 units
+   (`48 + 3 * 16`), reducing the pool from 2,761 MiB to 1,500 MiB and freeing
+   about 1.2 GB of VRAM.
+
+   Units are raw engine values: `bytes = units * 251 * 65536`
+   (so the initial heap is 48 units = 753 MiB, each expansion chunk is 16 units
+   = 251 MiB, and stock limit 176 = 2,761 MiB).
+
+2. **D3D12 heap residency priority (optional)**
+
+   Raises `D3D12_RESIDENCY_PRIORITY` to `HIGH` for `DEFAULT` heaps between
+   192 and 4096 MiB when the game creates them (the initial streaming heap,
+   its 251 MiB expansion heaps and 256 MiB buffer/texture heaps). Enabled by
+   default with `Mode=high_large`; set `Mode=log` to disable.
+
+3. **Diagnostics**
+
+   Logs `CreateHeap`, `CreateCommittedResource`, `CreatePlacedResource`,
+   `MakeResident`, `Evict`, `SetResidencyPriority` and the intercepted pool
+   configuration to `AOT3VRAMFix.log` in the game folder. Set
+   `LogResources=1` for verbose resource allocation logging.
+
+## Measured results
+
+Test system: RTX 3070 8 GB, Ryzen 7 7700, 32 GB RAM, Windows 11,
+2560x1080 windowed, in-game 144 FPS cap.
+
+| Configuration | Dedicated VRAM (game process) | Total GPU memory |
+|---|---|---|
+| Stock pool (176 units) | 6.2 GB | 7.6 GB |
+| `PoolLimitUnits=96` | 5.0 GB | 6.5 GB |
+
+With the fix, texture quality Medium, DLSS Balanced and frame generation fit
+comfortably in 8 GB. Saves loaded and missions were played for extended
+sessions without crashes or hangs.
+
+`PoolLimitUnits=64` (only one expansion chunk) hangs on the loading screen, so
+96 is the minimum tested value. If a very heavy scene stutters or hangs while
+loading, raise `PoolLimitUnits` to 112 or 128, or raise it further/restore stock
+with `PoolLimitUnits=0` on larger VRAM cards.
+
+## Important: system pagefile
+
+AOT3 commits about 16.7 GB of private memory while running. On systems with a
+small fixed pagefile (for example 8 GB on 32 GB of RAM), the commit limit can
+be reached and cause desktop/DWM crashes. This mod does not modify the pagefile.
+Setting drive C: to 16384-32768 MB is strongly recommended when playing AOT3 on
+32 GB systems.
+
+## Requirements and compatibility
+
+- Windows x64, Attack on Titan 3 / A.O.T. 3.
+- Tested on Steam build 26917873 (`AOT3.exe` SHA-256
+  `7025ED923EE5561D4102F3BCB33739039347076D05E8F7625DA41D4D374FEE13`).
+- The pool hook validates the call-site bytes at runtime and skips itself on
+  unknown executables; residency and logging hooks are generic.
+- No .NET or extra runtime required.
+- Online compatibility has not been tested.
+- The proxy DLL forwards `XInputGetState` / `XInputSetState` to the system
+  `XInput1_4.dll`, so controllers keep working.
+- The DLL is unsigned. If antivirus flags it, build it from source with the
+  included `build.cmd` / MinGW-w64.
+
+## Installation
+
+1. Close the game.
+2. Extract `XINPUT1_4.dll` and `AOT3VRAMFix.ini` next to `AOT3.exe` in the game
+   folder (the folder that contains `AOT3.exe` and `asset\`).
+3. Launch the game normally. `AOT3VRAMFix.log` is created in the game folder.
+
+## Uninstall
+
+Delete `XINPUT1_4.dll`, `AOT3VRAMFix.ini` and (optionally) `AOT3VRAMFix.log`
+from the game folder. Nothing else is changed.
+
+## Configuration (`AOT3VRAMFix.ini`)
+
+| Key | Default | Description |
+|---|---|---|
+| `Mode` | `high_large` | `log` = diagnostics only; `high_stream` / `high_large` / `high_default` / `high_all` = residency priority filters |
+| `Enabled` | `1` | Master switch for residency priority |
+| `Priority` | `high` | Residency priority: `high`, `maximum`, `normal`, `low`, `minimum` |
+| `MinHeapMB` / `MaxHeapMB` | `192` / `4096` | Size range of heaps that receive high priority |
+| `LogSetPriority` | `1` | Log `MakeResident` / `Evict` / `SetResidencyPriority` calls |
+| `LogCreate` | `1` | Log `CreateHeap` calls (with backtraces) |
+| `LogResources` | `0` | Verbose logging of committed/placed resources (large log) |
+| `LogFlush` | `1` | Flush log after every line |
+| `ForcePriority` | `0` | Force high priority even for priority calls made by the game |
+| `MaxStreamChunks` | `-1` | Leave `-1`; blocking expansion heaps crashes/hangs loading |
+| `PoolInitialUnits` | `0` | Override initial heap units (0 = keep stock 48) |
+| `PoolChunkUnits` | `0` | Override expansion chunk units (0 = keep stock 16) |
+| `PoolLimitUnits` | `96` | Pool limit in engine units (0 = stock 176; tested 96/112/128) |
+
+## Troubleshooting
+
+- **Hang or stutter on loading**: raise `PoolLimitUnits` to 112 or 128.
+- **Want stock behavior**: set `PoolLimitUnits=0` and `Mode=log`.
+- **Game does not start or controller issues**: delete `XINPUT1_4.dll` from the
+  game folder; the game will load the system XInput DLL again.
+- **In-game VRAM meter**: the "GPU Memory" figure shown in the game's graphics
+  options is unreliable (it can increase on its own); use Windows GPU Process
+  Memory counters or `nvidia-smi` to measure real usage.
+
+## Technical notes
+
+- The game statically imports `XINPUT1_4.dll` (ordinals 2 and 3), so placing the
+  proxy DLL next to `AOT3.exe` loads it at process start, before the D3D12
+  device is created.
+- The plugin patches the game's IAT entry for
+  `sl.interposer.dll!D3D12CreateDevice`, then patches slots 27/28/29/34/35/46 of
+  the returned device vtable (`CreateCommittedResource`, `CreateHeap`,
+  `CreatePlacedResource`, `MakeResident`, `Evict`, `SetResidencyPriority`).
+- The pool configuration is intercepted by patching the relative call at
+  `AOT3.exe+0xb6b7e2` to a relay stub near the module, which jumps to
+  `Hook_PoolConfig`. The original function `0xb595c0` is still called; the hook
+  only edits the configuration struct it produces.
+- Reverse engineering was done with static disassembly (Capstone) and runtime
+  stack backtraces logged by an earlier diagnostic build.
+- Measured allocation breakdown on the stock 8 GB configuration (base/HQ scene):
+  3,785 MB of DEFAULT heaps (2,761 MB streaming pool + 4x 256 MB buffer/texture
+  heaps), plus about 2.0 GB of committed VRAM resources (engine buffers and
+  render targets). The in-game G1T textures placed in the 256 MB heaps were only
+  about 450 MB; recompressing texture files would not reduce VRAM usage.
+
+## Building
+
+MinGW-w64 x86_64 (g++ 13) is required. Run `build.cmd`, or:
+
+```
+g++ -shared -O2 -std=c++17 -static-libgcc -static-libstdc++ -o XINPUT1_4.dll aot3_vramfix.cpp XINPUT1_4.def
+```
+
+## License
+
+MIT - see `LICENSE`.

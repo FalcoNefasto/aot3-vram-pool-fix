@@ -1,0 +1,4 @@
+XINPUT1_4.dll
+*.log
+*.o
+dist/

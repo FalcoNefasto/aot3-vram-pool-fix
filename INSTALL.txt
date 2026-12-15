@@ -1,0 +1,13 @@
+AOT3 VRAM Pool Fix - Installation
+
+1. Close the game.
+2. Extract XINPUT1_4.dll and AOT3VRAMFix.ini next to AOT3.exe in the game folder.
+3. Launch the game normally. A log file (AOT3VRAMFix.log) is created in the game folder.
+
+Uninstall:
+Delete XINPUT1_4.dll, AOT3VRAMFix.ini and AOT3VRAMFix.log from the game folder.
+
+Notes:
+- The game folder already contains asset\ and AOT3.exe; extract the files there.
+- If the game hangs or stutters while loading, set PoolLimitUnits=112 or 128 in AOT3VRAMFix.ini.
+- Set PoolLimitUnits=0 to restore stock behavior.

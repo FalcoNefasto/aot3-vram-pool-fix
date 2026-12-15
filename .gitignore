@@ -2,3 +2,6 @@ XINPUT1_4.dll
 *.log
 *.o
 dist/
+.superpowers/
+.engram/
+*.exe

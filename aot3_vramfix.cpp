@@ -719,21 +719,61 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID) {
 }
 
 // ---- XInput proxy exports ----
+// Forward the complete XInput1_4 API to the real system DLL. Only exporting
+// ordinals 2 and 3 is not enough: Steam Input, third-party wrappers and some
+// controllers also use XInputGetStateEx (ordinal 100), capabilities, battery,
+// keystroke and guide-button functions.
 typedef struct { WORD wButtons; BYTE bLeftTrigger; BYTE bRightTrigger; SHORT sThumbLX; SHORT sThumbLY; SHORT sThumbRX; SHORT sThumbRY; } XINPUT_GAMEPAD_X;
 typedef struct { DWORD dwPacketNumber; XINPUT_GAMEPAD_X Gamepad; } XINPUT_STATE_X;
 typedef struct { WORD wLeftMotorSpeed; WORD wRightMotorSpeed; } XINPUT_VIBRATION_X;
-typedef DWORD (WINAPI *PFN_XInputGetState)(DWORD, XINPUT_STATE_X*);
-typedef DWORD (WINAPI *PFN_XInputSetState)(DWORD, XINPUT_VIBRATION_X*);
+
+typedef DWORD (WINAPI *PFN_XInputGetState)(DWORD, void*);
+typedef DWORD (WINAPI *PFN_XInputSetState)(DWORD, void*);
+typedef void  (WINAPI *PFN_XInputEnable)(BOOL);
+typedef DWORD (WINAPI *PFN_XInputGetCapabilities)(DWORD, DWORD, void*);
+typedef DWORD (WINAPI *PFN_XInputGetBatteryInformation)(DWORD, BYTE, void*);
+typedef DWORD (WINAPI *PFN_XInputGetKeystroke)(DWORD, DWORD, void*);
+typedef DWORD (WINAPI *PFN_XInputGetAudioDeviceIds)(DWORD, LPWSTR, UINT*, LPWSTR, UINT*);
+typedef DWORD (WINAPI *PFN_XInputGetStateEx)(DWORD, void*);
+typedef DWORD (WINAPI *PFN_XInputWaitForGuideButton)(DWORD, DWORD, void*);
+typedef DWORD (WINAPI *PFN_XInputCancelGuideButtonWait)(DWORD);
+typedef DWORD (WINAPI *PFN_XInputPowerOffController)(DWORD);
+typedef DWORD (WINAPI *PFN_XInputGetBaseBusInformation)(DWORD, void*);
+
 static PFN_XInputGetState g_xinputGetState = NULL;
 static PFN_XInputSetState g_xinputSetState = NULL;
+static PFN_XInputEnable g_xinputEnable = NULL;
+static PFN_XInputGetCapabilities g_xinputGetCapabilities = NULL;
+static PFN_XInputGetBatteryInformation g_xinputGetBatteryInformation = NULL;
+static PFN_XInputGetKeystroke g_xinputGetKeystroke = NULL;
+static PFN_XInputGetAudioDeviceIds g_xinputGetAudioDeviceIds = NULL;
+static PFN_XInputGetStateEx g_xinputGetStateEx = NULL;
+static PFN_XInputWaitForGuideButton g_xinputWaitForGuideButton = NULL;
+static PFN_XInputCancelGuideButtonWait g_xinputCancelGuideButtonWait = NULL;
+static PFN_XInputPowerOffController g_xinputPowerOffController = NULL;
+static PFN_XInputGetBaseBusInformation g_xinputGetBaseBusInformation = NULL;
 static volatile LONG g_xinputInit = 0;
 
 static void ensureXInput(void) {
     if (InterlockedCompareExchange(&g_xinputInit, 1, 0) == 0) {
-        HMODULE h = LoadLibraryW(L"C:\\Windows\\System32\\XInput1_4.dll");
+        WCHAR path[MAX_PATH];
+        path[0] = 0;
+        UINT len = GetSystemDirectoryW(path, MAX_PATH);
+        if (len > 0 && len < MAX_PATH - 14) lstrcatW(path, L"\\XInput1_4.dll");
+        HMODULE h = path[0] ? LoadLibraryW(path) : NULL;
         if (h) {
             g_xinputGetState = (PFN_XInputGetState)GetProcAddress(h, "XInputGetState");
             g_xinputSetState = (PFN_XInputSetState)GetProcAddress(h, "XInputSetState");
+            g_xinputEnable = (PFN_XInputEnable)GetProcAddress(h, "XInputEnable");
+            g_xinputGetCapabilities = (PFN_XInputGetCapabilities)GetProcAddress(h, "XInputGetCapabilities");
+            g_xinputGetBatteryInformation = (PFN_XInputGetBatteryInformation)GetProcAddress(h, "XInputGetBatteryInformation");
+            g_xinputGetKeystroke = (PFN_XInputGetKeystroke)GetProcAddress(h, "XInputGetKeystroke");
+            g_xinputGetAudioDeviceIds = (PFN_XInputGetAudioDeviceIds)GetProcAddress(h, "XInputGetAudioDeviceIds");
+            g_xinputGetStateEx = (PFN_XInputGetStateEx)GetProcAddress(h, (LPCSTR)MAKEINTRESOURCEA(100));
+            g_xinputWaitForGuideButton = (PFN_XInputWaitForGuideButton)GetProcAddress(h, (LPCSTR)MAKEINTRESOURCEA(101));
+            g_xinputCancelGuideButtonWait = (PFN_XInputCancelGuideButtonWait)GetProcAddress(h, (LPCSTR)MAKEINTRESOURCEA(102));
+            g_xinputPowerOffController = (PFN_XInputPowerOffController)GetProcAddress(h, (LPCSTR)MAKEINTRESOURCEA(103));
+            g_xinputGetBaseBusInformation = (PFN_XInputGetBaseBusInformation)GetProcAddress(h, (LPCSTR)MAKEINTRESOURCEA(104));
         }
         InterlockedExchange(&g_xinputInit, 2);
     } else {
@@ -743,12 +783,60 @@ static void ensureXInput(void) {
 
 extern "C" DWORD WINAPI XInputGetState(DWORD dwUserIndex, XINPUT_STATE_X* pState) {
     ensureXInput();
-    if (!g_xinputGetState) return 1167;
-    return g_xinputGetState(dwUserIndex, pState);
+    return g_xinputGetState ? g_xinputGetState(dwUserIndex, pState) : 1167;
 }
 
 extern "C" DWORD WINAPI XInputSetState(DWORD dwUserIndex, XINPUT_VIBRATION_X* pVibration) {
     ensureXInput();
-    if (!g_xinputSetState) return 1167;
-    return g_xinputSetState(dwUserIndex, pVibration);
+    return g_xinputSetState ? g_xinputSetState(dwUserIndex, pVibration) : 1167;
+}
+
+extern "C" void WINAPI XInputEnable(BOOL enable) {
+    ensureXInput();
+    if (g_xinputEnable) g_xinputEnable(enable);
+}
+
+extern "C" DWORD WINAPI XInputGetCapabilities(DWORD dwUserIndex, DWORD dwFlags, void* pCapabilities) {
+    ensureXInput();
+    return g_xinputGetCapabilities ? g_xinputGetCapabilities(dwUserIndex, dwFlags, pCapabilities) : 1167;
+}
+
+extern "C" DWORD WINAPI XInputGetBatteryInformation(DWORD dwUserIndex, BYTE devType, void* pBatteryInformation) {
+    ensureXInput();
+    return g_xinputGetBatteryInformation ? g_xinputGetBatteryInformation(dwUserIndex, devType, pBatteryInformation) : 1167;
+}
+
+extern "C" DWORD WINAPI XInputGetKeystroke(DWORD dwUserIndex, DWORD dwReserved, void* pKeystroke) {
+    ensureXInput();
+    return g_xinputGetKeystroke ? g_xinputGetKeystroke(dwUserIndex, dwReserved, pKeystroke) : 1167;
+}
+
+extern "C" DWORD WINAPI XInputGetAudioDeviceIds(DWORD dwUserIndex, LPWSTR pRenderDeviceId, UINT* pRenderCount, LPWSTR pCaptureDeviceId, UINT* pCaptureCount) {
+    ensureXInput();
+    return g_xinputGetAudioDeviceIds ? g_xinputGetAudioDeviceIds(dwUserIndex, pRenderDeviceId, pRenderCount, pCaptureDeviceId, pCaptureCount) : 1167;
+}
+
+extern "C" DWORD WINAPI XInputGetStateEx(DWORD dwUserIndex, XINPUT_STATE_X* pState) {
+    ensureXInput();
+    return g_xinputGetStateEx ? g_xinputGetStateEx(dwUserIndex, pState) : 1167;
+}
+
+extern "C" DWORD WINAPI XInputWaitForGuideButton(DWORD dwUserIndex, DWORD dwFlag, void* pVoid) {
+    ensureXInput();
+    return g_xinputWaitForGuideButton ? g_xinputWaitForGuideButton(dwUserIndex, dwFlag, pVoid) : 1167;
+}
+
+extern "C" DWORD WINAPI XInputCancelGuideButtonWait(DWORD dwUserIndex) {
+    ensureXInput();
+    return g_xinputCancelGuideButtonWait ? g_xinputCancelGuideButtonWait(dwUserIndex) : 1167;
+}
+
+extern "C" DWORD WINAPI XInputPowerOffController(DWORD dwUserIndex) {
+    ensureXInput();
+    return g_xinputPowerOffController ? g_xinputPowerOffController(dwUserIndex) : 1167;
+}
+
+extern "C" DWORD WINAPI XInputGetBaseBusInformation(DWORD dwUserIndex, void* pBusInformation) {
+    ensureXInput();
+    return g_xinputGetBaseBusInformation ? g_xinputGetBaseBusInformation(dwUserIndex, pBusInformation) : 1167;
 }

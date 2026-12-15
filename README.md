@@ -64,19 +64,27 @@ Test system: RTX 3070 8 GB, Ryzen 7 7700, 32 GB RAM, Windows 11,
 | Configuration | Dedicated VRAM (game process) | Total GPU memory |
 |---|---|---|
 | Stock pool (176 units) | 6.2 GB | 7.6 GB |
-| `PoolLimitUnits=128` (default) | 5.5 GB | 7.0 GB |
-| `PoolLimitUnits=96` | 5.0 GB | 6.5 GB |
+| `PoolMode=fixed`, `PoolLimitUnits=128` | 5.5 GB | 7.0 GB |
+| `PoolMode=fixed`, `PoolLimitUnits=96` | 5.0 GB | 6.5 GB |
+| `PoolMode=auto` (RTX 3070, 3-minute mission) | 5.75 GB | 7.56 GB |
+
+On the RTX 3070 the auto-mode log reported a local GPU budget of 7,249 MiB
+and selected 128 units (`cap limitUnits 176 -> 128`), the same pool
+configuration as fixed 128. The auto-mode row is from a 3-minute stationary
+mission scene: `AOT3.exe` averaged 5.75 GB dedicated VRAM and 1.96 GB shared
+GPU memory, with 189.5 FPS average (min 135.8, max 203.0). Scene-dependent
+VRAM values can differ by a few hundred MB between areas.
 
 With the fix, texture quality Medium, DLSS Balanced and frame generation fit
 comfortably in 8 GB. Saves loaded and missions were played for extended
 sessions without crashes or hangs on the test system.
 
-`PoolLimitUnits=128` is the recommended default: it still frees about 753 MiB
-while avoiding the loading hangs and pop-in that some users reported with the
-more aggressive value 96. `PoolLimitUnits=64` (only one expansion chunk) hangs
-on the loading screen on 8 GB cards. If a heavy scene stutters or hangs while
-loading, raise `PoolLimitUnits` to 144, or restore stock with `PoolLimitUnits=0`
-on larger VRAM cards.
+`PoolLimitUnits=128` is the recommended fixed cap (and the value auto mode
+selects on 8 GB cards): it still frees about 753 MiB while avoiding the
+loading hangs and pop-in that some users reported with the more aggressive
+value 96. `PoolLimitUnits=64` (only one expansion chunk) hangs on the loading
+screen on 8 GB cards. If a heavy scene stutters or hangs while loading, raise
+`PoolLimitUnits` to 144 in fixed mode, or restore stock with `PoolMode=stock`.
 
 ## Important: system pagefile
 

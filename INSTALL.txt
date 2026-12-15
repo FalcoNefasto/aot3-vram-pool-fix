@@ -33,10 +33,10 @@ CONFIGURATION NOTES
 
   Default settings (automatic mode)
     PoolMode=auto is the default. On the supported 6-10 GiB local budget
-    band (8 GB cards) it caps the pool at PoolLimitUnits-style 128 units
-    (2,008 MiB, saves about 753 MiB). On other budgets or if the GPU budget
-    cannot be read, the stock pool is kept. The initial heap and chunk
-    size stay at the engine's stock values in auto mode.
+    band (8 GB cards) it caps the pool at 128 engine units (2,008 MiB,
+    saves about 753 MiB). On other budgets or if the GPU budget cannot be
+    read, the stock pool is kept. The initial heap and chunk size stay at
+    the engine's stock values in auto mode.
 
   Loading hangs or pop-in
     Switch to manual mode and raise the limit:

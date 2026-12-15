@@ -31,25 +31,33 @@ UNINSTALL
 CONFIGURATION NOTES
 -------------------
 
-  Default settings (8 GB cards)
-    PoolLimitUnits=128 is the recommended default. It saves about
-    753 MiB of VRAM and avoids the pop-in and loading hangs reported
-    with the more aggressive value 96.
+  Default settings (automatic mode)
+    PoolMode=auto is the default. On the supported 6-10 GiB local budget
+    band (8 GB cards) it caps the pool at PoolLimitUnits-style 128 units
+    (2,008 MiB, saves about 753 MiB). On other budgets or if the GPU budget
+    cannot be read, the stock pool is kept. The initial heap and chunk
+    size stay at the engine's stock values in auto mode.
 
   Loading hangs or pop-in
-    Raise PoolLimitUnits to 144, or set it to 0 to restore the stock
-    behavior.
+    Switch to manual mode and raise the limit:
+
+       PoolMode=fixed
+       PoolLimitUnits=144
+
+    Use PoolMode=stock for the full stock pool.
 
   4 GB cards
-    Launch the game once, then open AOT3VRAMFix.log in the game folder
-    and find the "PoolConfig:" line. Set PoolLimitUnits below the
+    Auto mode already keeps the stock pool on lower budgets. If you want
+    to try a smaller pool, launch once, open AOT3VRAMFix.log and find the
+    "PoolConfig:" line. Set PoolMode=fixed and PoolLimitUnits below the
     reported limitUnits value (for example 64 or 72).
 
-    Alternatively, set PoolLimitUnits=0 and keep Mode=high_large.
-
   Maximum VRAM savings (8 GB cards)
-    PoolLimitUnits=96 frees more VRAM (about 1.26 GB), but may cause
-    pop-in or loading hangs on some systems. Try 128 first.
+    PoolMode=fixed
+    PoolLimitUnits=96
+
+    This frees more VRAM (about 1.26 GB), but may cause pop-in or loading
+    hangs on some systems. Try 128 first.
 
   Restore everything
-    Set PoolLimitUnits=0 and Mode=log, or delete the mod files.
+    Set PoolMode=stock and Mode=log, or delete the mod files.

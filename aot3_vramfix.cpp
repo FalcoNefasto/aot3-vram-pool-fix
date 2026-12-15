@@ -103,6 +103,7 @@ static int g_logResources = 1;
 static int g_forcePriority = 0;
 static int g_maxStreamChunks = -1;   // -1 = unlimited; N = max 251MiB streaming expansion heaps allowed
 static int g_streamChunksCreated = 0;
+static PoolMode g_poolMode = PoolMode::Fixed; // legacy default when PoolMode is missing
 static int g_poolInitialUnits = 0;      // 0 = keep original
 static int g_poolChunkUnits = 0;
 static int g_poolLimitUnits = 0;
@@ -608,11 +609,40 @@ static void __stdcall Hook_PoolConfig(void* src, void* out) {
     int initial = f[0x10 / 4];
     int chunk = f[0x14 / 4];
     int limit = f[0x18 / 4];
-    logmsg("PoolConfig: mult=%d initialUnits=%d chunkUnits=%d limitUnits=%d (src=%p out=%p)", mult, initial, chunk, limit, src, out);
-    // Overrides only lower the stock values: never increase the pool on lower-VRAM cards.
+    GpuBudgetObservation budget;
+    EnterCriticalSection(&g_lock);
+    budget = g_gpuBudget;
+    LeaveCriticalSection(&g_lock);
+    const char* modeName = g_poolMode == PoolMode::Auto ? "auto" : (g_poolMode == PoolMode::Fixed ? "fixed" : "stock");
+    logmsg("PoolConfig: mult=%d initialUnits=%d chunkUnits=%d limitUnits=%d mode=%s budgetValid=%d budgetMiB=%u currentUsageMiB=%u (src=%p out=%p)",
+           mult, initial, chunk, limit, modeName, budget.valid ? 1 : 0, budget.budgetMiB, budget.currentUsageMiB, src, out);
+
+    if (g_poolMode == PoolMode::Stock) {
+        logmsg("  pool override: stock mode, engine values kept");
+        return;
+    }
+
+    if (g_poolMode == PoolMode::Auto) {
+        const bool inBand = budget.valid && budget.budgetMiB >= 6144 && budget.budgetMiB <= 10240;
+        uint32_t selected = selectPoolLimit(PoolMode::Auto, (uint32_t)limit, 0, budget.budgetMiB, budget.valid);
+        const char* reason = !budget.valid ? "budget unavailable -> stock" : (inBand ? "supported budget band -> cap" : "budget outside 6144-10240 MiB band -> stock");
+        logmsg("  pool mode auto: selectedLimitUnits=%u (%s)", selected, reason);
+        if (selected > 0 && selected < (uint32_t)limit) {
+            f[0x18 / 4] = (int32_t)selected;
+            logmsg("  cap limitUnits %d -> %u (auto)", limit, selected);
+        }
+        return;
+    }
+
+    // Fixed mode (legacy): overrides only lower the stock values; never increase the pool.
     if (g_poolChunkUnits > 0 && chunk > g_poolChunkUnits) { f[0x14 / 4] = g_poolChunkUnits; logmsg("  cap chunkUnits %d -> %d", chunk, g_poolChunkUnits); }
     if (g_poolInitialUnits > 0 && initial > g_poolInitialUnits) { f[0x10 / 4] = g_poolInitialUnits; logmsg("  cap initialUnits %d -> %d", initial, g_poolInitialUnits); }
-    if (g_poolLimitUnits > 0 && limit > g_poolLimitUnits) { f[0x18 / 4] = g_poolLimitUnits; logmsg("  cap limitUnits %d -> %d", limit, g_poolLimitUnits); }
+    uint32_t selected = selectPoolLimit(PoolMode::Fixed, (uint32_t)limit, (uint32_t)g_poolLimitUnits, 0, false);
+    logmsg("  pool mode fixed: configuredUnits=%d selectedLimitUnits=%u", g_poolLimitUnits, selected);
+    if (selected > 0 && selected < (uint32_t)limit) {
+        f[0x18 / 4] = (int32_t)selected;
+        logmsg("  cap limitUnits %d -> %u (fixed)", limit, selected);
+    }
 }
 
 static int patchPoolConfigCallSite(void) {
@@ -672,6 +702,10 @@ static void loadConfig(void) {
     g_logFlush = GetPrivateProfileIntA("General", "LogFlush", 1, g_iniPath);
     g_forcePriority = GetPrivateProfileIntA("General", "ForcePriority", 0, g_iniPath);
     g_maxStreamChunks = GetPrivateProfileIntA("General", "MaxStreamChunks", -1, g_iniPath);
+    char modeRaw[32] = {0};
+    GetPrivateProfileStringA("General", "PoolMode", "__missing__", modeRaw, sizeof(modeRaw), g_iniPath);
+    bool modePresent = strcmp(modeRaw, "__missing__") != 0;
+    g_poolMode = parsePoolMode(modePresent ? modeRaw : nullptr, modePresent);
     g_poolInitialUnits = GetPrivateProfileIntA("General", "PoolInitialUnits", 0, g_iniPath);
     g_poolChunkUnits = GetPrivateProfileIntA("General", "PoolChunkUnits", 0, g_iniPath);
     g_poolLimitUnits = GetPrivateProfileIntA("General", "PoolLimitUnits", 0, g_iniPath);
@@ -750,8 +784,9 @@ static void initOnce(void) {
     snprintf(g_logPath, sizeof(g_logPath), "%sAOT3VRAMFix.log", g_dirA);
     g_log = fopen(g_logPath, "a");
     loadConfig();
-    logmsg("==== AOT3VRAMFix (XInput proxy) loaded: dll=%s ini=%s enabled=%d mode=%s minMB=%u maxMB=%u force=%d logRes=%d maxStreamChunks=%d poolInitialUnits=%d poolChunkUnits=%d poolLimitUnits=%d ====",
-           pathA, g_iniPath, g_enabled, g_mode, g_minHeapMB, g_maxHeapMB, g_forcePriority, g_logResources, g_maxStreamChunks, g_poolInitialUnits, g_poolChunkUnits, g_poolLimitUnits);
+    const char* poolModeName = g_poolMode == PoolMode::Auto ? "auto" : (g_poolMode == PoolMode::Fixed ? "fixed" : "stock");
+    logmsg("==== AOT3VRAMFix (XInput proxy) loaded: dll=%s ini=%s enabled=%d mode=%s minMB=%u maxMB=%u force=%d logRes=%d maxStreamChunks=%d poolMode=%s poolInitialUnits=%d poolChunkUnits=%d poolLimitUnits=%d ====",
+           pathA, g_iniPath, g_enabled, g_mode, g_minHeapMB, g_maxHeapMB, g_forcePriority, g_logResources, g_maxStreamChunks, poolModeName, g_poolInitialUnits, g_poolChunkUnits, g_poolLimitUnits);
     CreateThread(NULL, 0, InitThread, NULL, 0, NULL);
 }
 

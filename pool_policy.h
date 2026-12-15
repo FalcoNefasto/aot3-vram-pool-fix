@@ -8,6 +8,26 @@ enum class PoolMode {
     Stock
 };
 
+inline bool asciiIEquals(const char* a, const char* b) {
+    if (!a || !b) return false;
+    while (*a && *b) {
+        char ca = (*a >= 'A' && *a <= 'Z') ? static_cast<char>(*a - 'A' + 'a') : *a;
+        char cb = (*b >= 'A' && *b <= 'Z') ? static_cast<char>(*b - 'A' + 'a') : *b;
+        if (ca != cb) return false;
+        ++a;
+        ++b;
+    }
+    return *a == 0 && *b == 0;
+}
+
+inline PoolMode parsePoolMode(const char* value, bool keyPresent) {
+    if (!keyPresent) return PoolMode::Fixed;
+    if (asciiIEquals(value, "auto")) return PoolMode::Auto;
+    if (asciiIEquals(value, "fixed")) return PoolMode::Fixed;
+    if (asciiIEquals(value, "stock")) return PoolMode::Stock;
+    return PoolMode::Stock;
+}
+
 struct GpuBudgetObservation {
     bool valid;
     uint32_t budgetMiB;

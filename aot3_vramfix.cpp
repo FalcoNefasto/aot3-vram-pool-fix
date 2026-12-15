@@ -563,9 +563,10 @@ static void __stdcall Hook_PoolConfig(void* src, void* out) {
     int chunk = f[0x14 / 4];
     int limit = f[0x18 / 4];
     logmsg("PoolConfig: mult=%d initialUnits=%d chunkUnits=%d limitUnits=%d (src=%p out=%p)", mult, initial, chunk, limit, src, out);
-    if (g_poolChunkUnits > 0) { f[0x14 / 4] = g_poolChunkUnits; logmsg("  override chunkUnits=%d", g_poolChunkUnits); }
-    if (g_poolInitialUnits > 0) { f[0x10 / 4] = g_poolInitialUnits; logmsg("  override initialUnits=%d", g_poolInitialUnits); }
-    if (g_poolLimitUnits > 0) { f[0x18 / 4] = g_poolLimitUnits; logmsg("  override limitUnits=%d", g_poolLimitUnits); }
+    // Overrides only lower the stock values: never increase the pool on lower-VRAM cards.
+    if (g_poolChunkUnits > 0 && chunk > g_poolChunkUnits) { f[0x14 / 4] = g_poolChunkUnits; logmsg("  cap chunkUnits %d -> %d", chunk, g_poolChunkUnits); }
+    if (g_poolInitialUnits > 0 && initial > g_poolInitialUnits) { f[0x10 / 4] = g_poolInitialUnits; logmsg("  cap initialUnits %d -> %d", initial, g_poolInitialUnits); }
+    if (g_poolLimitUnits > 0 && limit > g_poolLimitUnits) { f[0x18 / 4] = g_poolLimitUnits; logmsg("  cap limitUnits %d -> %d", limit, g_poolLimitUnits); }
 }
 
 static int patchPoolConfigCallSite(void) {

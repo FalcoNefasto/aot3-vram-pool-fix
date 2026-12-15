@@ -9,5 +9,9 @@ Delete XINPUT1_4.dll, AOT3VRAMFix.ini and AOT3VRAMFix.log from the game folder.
 
 Notes:
 - The game folder already contains asset\ and AOT3.exe; extract the files there.
-- If the game hangs or stutters while loading, set PoolLimitUnits=112 or 128 in AOT3VRAMFix.ini.
+- Default PoolLimitUnits=128 is the recommended value on 8 GB cards.
+- If the game hangs or stutters while loading, raise PoolLimitUnits to 144 or set it to 0.
+- On 4 GB cards, check the "PoolConfig:" line in AOT3VRAMFix.log and set
+  PoolLimitUnits below the reported limitUnits (for example 64 or 72).
+- PoolLimitUnits=96 frees more VRAM but may cause pop-in or loading hangs on some systems.
 - Set PoolLimitUnits=0 to restore stock behavior.

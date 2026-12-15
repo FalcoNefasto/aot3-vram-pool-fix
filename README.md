@@ -19,13 +19,18 @@ size is configurable and can be used on cards with more VRAM as well.
 
    The plugin hooks the engine function that builds the streaming allocator
    configuration (call site `0x140b6b7e2` -> `0x140b595c0` in the tested build)
-   and lowers the pool limit from 176 units (`48 + 8 * 16`) to 96 units
-   (`48 + 3 * 16`), reducing the pool from 2,761 MiB to 1,500 MiB and freeing
-   about 1.2 GB of VRAM.
+   and lowers the pool limit from 176 units (`48 + 8 * 16`) to 128 units
+   (`48 + 5 * 16`) by default, reducing the pool from 2,761 MiB to 2,008 MiB
+   and freeing about 753 MiB of VRAM. `PoolLimitUnits=96` (`48 + 3 * 16`,
+   1,500 MiB, about 1.26 GB freed) is also available but can cause pop-in or
+   loading hangs on some systems. Overrides only lower the stock values; they
+   never increase the pool on lower-VRAM cards.
 
    Units are raw engine values: `bytes = units * 251 * 65536`
    (so the initial heap is 48 units = 753 MiB, each expansion chunk is 16 units
-   = 251 MiB, and stock limit 176 = 2,761 MiB).
+   = 251 MiB, and stock limit 176 = 2,761 MiB). On 4 GB cards the stock values
+   are lower; check the `PoolConfig:` line in `AOT3VRAMFix.log` and set
+   `PoolLimitUnits` below the reported `limitUnits` (for example 64 or 72).
 
 2. **D3D12 heap residency priority (optional)**
 
@@ -49,16 +54,19 @@ Test system: RTX 3070 8 GB, Ryzen 7 7700, 32 GB RAM, Windows 11,
 | Configuration | Dedicated VRAM (game process) | Total GPU memory |
 |---|---|---|
 | Stock pool (176 units) | 6.2 GB | 7.6 GB |
+| `PoolLimitUnits=128` (default) | 5.5 GB | 7.0 GB |
 | `PoolLimitUnits=96` | 5.0 GB | 6.5 GB |
 
 With the fix, texture quality Medium, DLSS Balanced and frame generation fit
 comfortably in 8 GB. Saves loaded and missions were played for extended
-sessions without crashes or hangs.
+sessions without crashes or hangs on the test system.
 
-`PoolLimitUnits=64` (only one expansion chunk) hangs on the loading screen, so
-96 is the minimum tested value. If a very heavy scene stutters or hangs while
-loading, raise `PoolLimitUnits` to 112 or 128, or raise it further/restore stock
-with `PoolLimitUnits=0` on larger VRAM cards.
+`PoolLimitUnits=128` is the recommended default: it still frees about 753 MiB
+while avoiding the loading hangs and pop-in that some users reported with the
+more aggressive value 96. `PoolLimitUnits=64` (only one expansion chunk) hangs
+on the loading screen on 8 GB cards. If a heavy scene stutters or hangs while
+loading, raise `PoolLimitUnits` to 144, or restore stock with `PoolLimitUnits=0`
+on larger VRAM cards.
 
 ## Important: system pagefile
 
@@ -108,13 +116,19 @@ from the game folder. Nothing else is changed.
 | `LogFlush` | `1` | Flush log after every line |
 | `ForcePriority` | `0` | Force high priority even for priority calls made by the game |
 | `MaxStreamChunks` | `-1` | Leave `-1`; blocking expansion heaps crashes/hangs loading |
-| `PoolInitialUnits` | `0` | Override initial heap units (0 = keep stock 48) |
-| `PoolChunkUnits` | `0` | Override expansion chunk units (0 = keep stock 16) |
-| `PoolLimitUnits` | `96` | Pool limit in engine units (0 = stock 176; tested 96/112/128) |
+| `PoolInitialUnits` | `0` | Lower initial heap units if above this value (0 = keep stock 48) |
+| `PoolChunkUnits` | `0` | Lower expansion chunk units if above this value (0 = keep stock 16) |
+| `PoolLimitUnits` | `128` | Pool limit in engine units, capped downwards only (0 = stock; tested 96/112/128/144) |
 
 ## Troubleshooting
 
-- **Hang or stutter on loading**: raise `PoolLimitUnits` to 112 or 128.
+- **Hang or stutter on loading**: raise `PoolLimitUnits` to 144 (or set it to 0);
+  the default is already 128.
+- **Pop-in or loading hangs with an older config**: change `PoolLimitUnits` from
+  96 to 128.
+- **4 GB cards**: check the `PoolConfig:` line in `AOT3VRAMFix.log`; set
+  `PoolLimitUnits` below the reported `limitUnits` (for example 64 or 72), or
+  use `PoolLimitUnits=0` and `Mode=high_large`.
 - **Want stock behavior**: set `PoolLimitUnits=0` and `Mode=log`.
 - **Game does not start or controller issues**: delete `XINPUT1_4.dll` from the
   game folder; the game will load the system XInput DLL again.

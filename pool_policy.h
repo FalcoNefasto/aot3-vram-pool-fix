@@ -64,3 +64,15 @@ inline uint32_t selectPoolLimit(PoolMode mode,
             return stockLimitUnits;
     }
 }
+
+// Signed entry point for engine/config values: non-positive stock limits mean
+// the engine config is not trustworthy, so fail safe and write nothing (0).
+inline uint32_t selectPoolLimitSigned(int32_t stockLimitUnits,
+                                      int32_t configuredUnits,
+                                      PoolMode mode,
+                                      uint32_t localBudgetMiB,
+                                      bool budgetValid) {
+    if (stockLimitUnits <= 0) return 0u;
+    const uint32_t configured = configuredUnits > 0 ? static_cast<uint32_t>(configuredUnits) : 0u;
+    return selectPoolLimit(mode, static_cast<uint32_t>(stockLimitUnits), configured, localBudgetMiB, budgetValid);
+}

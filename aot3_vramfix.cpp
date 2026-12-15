@@ -624,8 +624,8 @@ static void __stdcall Hook_PoolConfig(void* src, void* out) {
 
     if (g_poolMode == PoolMode::Auto) {
         const bool inBand = budget.valid && budget.budgetMiB >= 6144 && budget.budgetMiB <= 10240;
-        uint32_t selected = selectPoolLimit(PoolMode::Auto, (uint32_t)limit, 0, budget.budgetMiB, budget.valid);
-        const char* reason = !budget.valid ? "budget unavailable -> stock" : (inBand ? "supported budget band -> cap" : "budget outside 6144-10240 MiB band -> stock");
+        uint32_t selected = selectPoolLimitSigned(limit, 0, PoolMode::Auto, budget.budgetMiB, budget.valid);
+        const char* reason = limit <= 0 ? "non-positive stock limitUnits -> stock" : (!budget.valid ? "budget unavailable -> stock" : (inBand ? "supported budget band -> cap" : "budget outside 6144-10240 MiB band -> stock"));
         logmsg("  pool mode auto: selectedLimitUnits=%u (%s)", selected, reason);
         if (selected > 0 && selected < (uint32_t)limit) {
             f[0x18 / 4] = (int32_t)selected;
@@ -637,7 +637,7 @@ static void __stdcall Hook_PoolConfig(void* src, void* out) {
     // Fixed mode (legacy): overrides only lower the stock values; never increase the pool.
     if (g_poolChunkUnits > 0 && chunk > g_poolChunkUnits) { f[0x14 / 4] = g_poolChunkUnits; logmsg("  cap chunkUnits %d -> %d", chunk, g_poolChunkUnits); }
     if (g_poolInitialUnits > 0 && initial > g_poolInitialUnits) { f[0x10 / 4] = g_poolInitialUnits; logmsg("  cap initialUnits %d -> %d", initial, g_poolInitialUnits); }
-    uint32_t selected = selectPoolLimit(PoolMode::Fixed, (uint32_t)limit, (uint32_t)g_poolLimitUnits, 0, false);
+    uint32_t selected = selectPoolLimitSigned(limit, g_poolLimitUnits, PoolMode::Fixed, 0, false);
     logmsg("  pool mode fixed: configuredUnits=%d selectedLimitUnits=%u", g_poolLimitUnits, selected);
     if (selected > 0 && selected < (uint32_t)limit) {
         f[0x18 / 4] = (int32_t)selected;

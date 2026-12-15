@@ -21,6 +21,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "pool_policy.h"
+
 // ---- Minimal D3D12 ABI definitions ----
 typedef enum {
     D3D12_HEAP_TYPE_DEFAULT = 1,
@@ -60,6 +62,14 @@ typedef struct {
 
 typedef struct { uint32_t Data1; uint16_t Data2, Data3; uint8_t Data4[8]; } GUID_X;
 static const GUID_X IID_ID3D12Device1_X = { 0x77acce80, 0x638e, 0x4e65, { 0x88, 0x95, 0xc1, 0xf2, 0x33, 0x86, 0x86, 0x3e } };
+static const GUID_X IID_IDXGIAdapter3_X = { 0x645967A4, 0x1392, 0x4310, { 0xA7, 0x98, 0x80, 0x53, 0xCE, 0x3E, 0x93, 0xFD } };
+
+typedef struct {
+    uint64_t Budget;
+    uint64_t CurrentUsage;
+    uint64_t AvailableForReservation;
+    uint64_t CurrentReservation;
+} DXGI_QUERY_VIDEO_MEMORY_INFO_X;
 
 #define PRIO_MINIMUM 0x28000000u
 #define PRIO_LOW     0x50000000u
@@ -96,6 +106,7 @@ static int g_streamChunksCreated = 0;
 static int g_poolInitialUnits = 0;      // 0 = keep original
 static int g_poolChunkUnits = 0;
 static int g_poolLimitUnits = 0;
+static GpuBudgetObservation g_gpuBudget = { false, 0, 0 };
 static void* g_poolRelay = NULL;
 typedef void (__stdcall *PFN_PoolConfig)(void* src, void* out);
 static PFN_PoolConfig g_origPoolConfig = NULL;
@@ -539,7 +550,42 @@ static void patchDeviceVtable(void* iface) {
     LeaveCriticalSection(&g_lock);
 }
 
+static void observeLocalGpuBudget(void* pAdapter) {
+    GpuBudgetObservation obs = { false, 0, 0 };
+    HRESULT qhr = E_FAIL;
+    bool queryOk = false;
+    uint64_t budgetBytes = 0;
+    uint64_t usageBytes = 0;
+    if (pAdapter) {
+        void** vt = *(void***)pAdapter;
+        typedef HRESULT (__stdcall *PFN_QI)(void*, const GUID_X*, void**);
+        void* adapter3 = NULL;
+        qhr = ((PFN_QI)vt[0])(pAdapter, &IID_IDXGIAdapter3_X, &adapter3);
+        if (SUCCEEDED(qhr) && adapter3) {
+            DXGI_QUERY_VIDEO_MEMORY_INFO_X info;
+            memset(&info, 0, sizeof(info));
+            void** vt3 = *(void***)adapter3;
+            typedef HRESULT (__stdcall *PFN_QVMI)(void*, uint32_t, uint32_t, DXGI_QUERY_VIDEO_MEMORY_INFO_X*);
+            HRESULT hr = ((PFN_QVMI)vt3[14])(adapter3, 0, 0, &info);
+            ((void (__stdcall*)(void*))vt3[2])(adapter3);
+            qhr = hr;
+            if (SUCCEEDED(hr)) {
+                queryOk = true;
+                budgetBytes = info.Budget;
+                usageBytes = info.CurrentUsage;
+            }
+        }
+    }
+    obs = makeBudgetObservation(queryOk, budgetBytes, usageBytes);
+    EnterCriticalSection(&g_lock);
+    g_gpuBudget = obs;
+    LeaveCriticalSection(&g_lock);
+    logmsg("GPU local budget: valid=%d budgetMiB=%u currentUsageMiB=%u (adapter=%p hr=0x%08x)",
+           obs.valid ? 1 : 0, obs.budgetMiB, obs.currentUsageMiB, pAdapter, (unsigned)qhr);
+}
+
 static HRESULT __stdcall Hook_D3D12CreateDevice(void* pAdapter, uint32_t MinimumFeatureLevel, const GUID_X* riid, void** ppDevice) {
+    observeLocalGpuBudget(pAdapter);
     HRESULT hr = g_origCreateDevice ? g_origCreateDevice(pAdapter, MinimumFeatureLevel, riid, ppDevice) : E_FAIL;
     char id[40]; fmtGuid(riid, id, sizeof(id));
     EnterCriticalSection(&g_lock); g_createDeviceCalls++; LeaveCriticalSection(&g_lock);

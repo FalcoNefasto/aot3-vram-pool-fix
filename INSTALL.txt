@@ -1,17 +1,55 @@
-AOT3 VRAM Pool Fix - Installation
+==========================================================
+ AOT3 VRAM Pool Fix - Installation
+==========================================================
 
-1. Close the game.
-2. Extract XINPUT1_4.dll and AOT3VRAMFix.ini next to AOT3.exe in the game folder.
-3. Launch the game normally. A log file (AOT3VRAMFix.log) is created in the game folder.
 
-Uninstall:
-Delete XINPUT1_4.dll, AOT3VRAMFix.ini and AOT3VRAMFix.log from the game folder.
+INSTALLATION
+------------
 
-Notes:
-- The game folder already contains asset\ and AOT3.exe; extract the files there.
-- Default PoolLimitUnits=128 is the recommended value on 8 GB cards.
-- If the game hangs or stutters while loading, raise PoolLimitUnits to 144 or set it to 0.
-- On 4 GB cards, check the "PoolConfig:" line in AOT3VRAMFix.log and set
-  PoolLimitUnits below the reported limitUnits (for example 64 or 72).
-- PoolLimitUnits=96 frees more VRAM but may cause pop-in or loading hangs on some systems.
-- Set PoolLimitUnits=0 to restore stock behavior.
+  1. Close the game.
+
+  2. Extract these files next to AOT3.exe in the game folder
+     (the folder that contains AOT3.exe and asset\):
+
+       - XINPUT1_4.dll
+       - AOT3VRAMFix.ini
+
+  3. Launch the game normally.
+     A log file, AOT3VRAMFix.log, is created in the game folder.
+
+
+UNINSTALL
+---------
+
+  Delete these files from the game folder:
+
+       - XINPUT1_4.dll
+       - AOT3VRAMFix.ini
+       - AOT3VRAMFix.log
+
+
+CONFIGURATION NOTES
+-------------------
+
+  Default settings (8 GB cards)
+    PoolLimitUnits=128 is the recommended default. It saves about
+    753 MiB of VRAM and avoids the pop-in and loading hangs reported
+    with the more aggressive value 96.
+
+  Loading hangs or pop-in
+    Raise PoolLimitUnits to 144, or set it to 0 to restore the stock
+    behavior.
+
+  4 GB cards
+    Launch the game once, then open AOT3VRAMFix.log in the game folder
+    and find the "PoolConfig:" line. Set PoolLimitUnits below the
+    reported limitUnits value (for example 64 or 72).
+
+    Alternatively, set PoolLimitUnits=0 and keep Mode=high_large.
+
+  Maximum VRAM savings (8 GB cards)
+    PoolLimitUnits=96 frees more VRAM (about 1.26 GB), but may cause
+    pop-in or loading hangs on some systems. Try 128 first.
+
+  Restore everything
+    Set PoolLimitUnits=0 and Mode=log, or delete the mod files.
